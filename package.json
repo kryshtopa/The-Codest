@@ -1,0 +1,20 @@
+{
+  "name": "the-codest",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "css:build": "@tailwindcss/cli -i src/input.css -o assets/tailwind.css",
+    "css:watch": "chokidar \"**/*.liquid\" \"**/*.json\" \"src/**\" --polling -c \"npx @tailwindcss/cli -i src/input.css -o assets/tailwind.css\"",
+    "dev": "concurrently \"npm run css:watch\" \"shopify theme dev --store the-codest.myshopify.com\""
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.1",
+    "chokidar-cli": "^3.0.0",
+    "concurrently": "^9.2.3",
+    "tailwindcss": "^4.3.1"
+  },
+  "description": ""
+}

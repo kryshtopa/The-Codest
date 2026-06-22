@@ -1,0 +1,236 @@
+{%- doc -%}
+  Custom product card built from scratch for the assessment.
+  @param {object} product - The product object
+  @param {object} [block] - The block object
+  @param {string} [product_view_context] - Context value for standard events.
+{%- enddoc -%}
+
+{% assign block_settings = block.settings %}
+
+{% liquid
+  assign primary_variant = product.selected_or_first_available_variant
+  assign primary_image = primary_variant.featured_image | default: product.featured_image
+
+  assign secondary_image = primary_variant.metafields.custom.hover_image
+
+  assign on_sale = false
+  if primary_variant.compare_at_price > primary_variant.price
+    assign on_sale = true
+  endif
+
+  assign onboarding = false
+  if product.id == empty or product == blank
+    assign onboarding = true
+  endif
+
+  assign featured_media_url = ''
+  if settings.transition_to_main_product and primary_image
+    assign featured_media_url = primary_image | image_url: width: 500
+  endif
+%}
+
+{% style %}
+  {% if request.visual_preview_mode %}
+    product-card[data-product-transition] {
+      width: 100%;
+      min-width: 250px;
+    }
+  {% endif %}
+{% endstyle %}
+
+<product-card
+  class="product-card size-style block flex flex-col gap-[15px]!"
+  style="{% render 'size-style', settings: block_settings %}"
+  data-product-id="{{ product.id }}"
+  id="product-card-{{ block.id }}"
+  {% if settings.transition_to_main_product %}
+    data-product-transition="true"
+    data-featured-media-url="{{ featured_media_url }}"
+    on:click="/handleViewTransition"
+  {% endif %}
+  {{ block.shopify_attributes }}
+  {% if onboarding %}data-placeholder="true"{% endif %}
+  {%- unless onboarding -%}
+    {% # theme-check-disable-next-line UnknownFilter %}
+    view-event-payload="{{ product | standard_event_data: 'view', context: product_view_context | escape }}"
+  {%- endunless -%}
+>
+  {% comment %} Image area {% endcomment %}
+  <div class="group relative overflow-hidden rounded-[10px] bg-gray-50 border border-gray-100 aspect-square">
+
+    {% unless onboarding %}
+      <a
+        href="{{ primary_variant.url }}"
+        data-product-link
+        class="product-card__link z-3"
+        ref="productCardLink"
+      >
+        <span class="visually-hidden">{{ product.title }}</span>
+      </a>
+    {% endunless %}
+
+    {% if on_sale %}
+      <span
+        data-sale-badge
+        class="absolute top-3 left-3 z-10 border border-red-500 text-red-500 text-xs font-medium px-3 py-1 rounded-full bg-white leading-none flex items-center"
+      >On Sale!</span>
+    {% endif %}
+
+    {% if onboarding %}
+      {{ 'product-1' | placeholder_svg_tag: 'absolute inset-0 w-full h-full object-cover' }}
+    {% elsif primary_image %}
+      <img
+        data-primary-image
+        src="{{ primary_image | image_url: width: 400 }}"
+        alt="{{ primary_image.alt | escape | default: product.title | escape }}"
+        width="800"
+        height="800"
+        loading="lazy"
+        class="absolute inset-0 w-full h-full object-cover transition-opacity duration-300 z-1"
+      >
+    {% endif %}
+
+    {% unless onboarding %}
+      {% if secondary_image %}
+        <img
+          data-secondary-image
+          src="{{ secondary_image | image_url: width: 400 }}"
+          alt="{{ secondary_image.alt | escape | default: product.title | escape }}"
+          width="800"
+          height="800"
+          loading="lazy"
+          class="absolute inset-0 w-full h-full object-cover opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-2 pointer-events-none"
+        >
+      {% endif %}
+    {% endunless %}
+
+  </div>
+
+  {% comment %} Native colour swatches {% endcomment %}
+  {% unless onboarding %}
+    {% for product_option in product.options_with_values %}
+      {% assign swatch_count = product_option.values | map: 'swatch' | compact | size %}
+      {% if swatch_count == 0 %}{% continue %}{% endif %}
+
+      {% assign option_key = 'option' | append: product_option.position %}
+
+      <div class="flex flex-wrap gap-2! relative z-1">
+        {% for option_value in product_option.values %}
+          {% assign matching_variant = nil %}
+          {% for variant in product.variants %}
+            {% if variant[option_key] == option_value.name %}
+              {% assign matching_variant = variant %}
+              {% break %}
+            {% endif %}
+          {% endfor %}
+
+          {% assign v_primary = matching_variant.featured_image %}
+          {% assign v_secondary = matching_variant.metafields.custom.hover_image %}
+          {% assign v_on_sale = false %}
+          {% if matching_variant.compare_at_price > matching_variant.price %}
+            {% assign v_on_sale = true %}
+          {% endif %}
+
+          <button
+            data-swatch
+            type="button"
+            data-primary-image="{{ v_primary | image_url: width: 400 }}"
+            data-secondary-image="{{ v_secondary | image_url: width: 400 }}"
+            data-price="{{ matching_variant.price | money }}"
+            data-compare-at-price="{{ matching_variant.compare_at_price | money }}"
+            data-on-sale="{{ v_on_sale }}"
+            data-variant-url="{{ matching_variant.url }}"
+            aria-label="Select {{ option_value.name }}"
+            {% if forloop.first %}data-active{% endif %}
+            class="w-6 h-6 rounded-full cursor-pointer overflow-hidden border-1 border-white ring-1 ring-white hover:ring-gray-300 data-active:ring-2 data-active:ring-gray-800 data-active:ring-offset-1 transition-shadow [&_.swatch]:block [&_.swatch]:w-full! [&_.swatch]:h-full! [&_.swatch]:rounded-full! [&_.swatch]:[border:none]! [&_.swatch]:[background:var(--swatch-background)] [&_.swatch]:bg-cover! [&_.swatch]:bg-center!"
+          >
+            {% render 'swatch', swatch: option_value.swatch, variant_image: matching_variant.featured_media %}
+          </button>
+        {% endfor %}
+      </div>
+
+      {% break %}
+    {% endfor %}
+  {% endunless %}
+
+  {% comment %} Product info {% endcomment %}
+  <div class="relative z-1 flex flex-col gap-1.5!">
+    {% if product.vendor != blank and onboarding == false %}
+      <p class="font-normal text-[14px] leading-[16px] tracking-normal">{{ product.vendor }}</p>
+    {% endif %}
+
+    <a
+      {% unless onboarding %}href="{{ primary_variant.url }}"{% endunless %}
+      data-product-link
+      class="block font-medium text-base leading-[18px] tracking-normal text-[#0A4874] hover:underline"
+    >
+      {% if onboarding %}
+        {{ 'onboarding.product_title' | t }}
+      {% else %}
+        {{ product.title }}
+      {% endif %}
+    </a>
+
+    <div class="flex items-baseline gap-2!">
+      {% if onboarding %}
+        <span class="font-normal text-[14px] leading-[16px]">$0.00</span>
+      {% else %}
+        <span
+          data-compare-price
+          class="font-normal text-[14px] leading-[16px] tracking-normal line-through{% unless on_sale %} hidden{% endunless %}"
+        >{{ primary_variant.compare_at_price | money }}</span>
+        <span
+          data-current-price
+          class="font-normal text-[14px] leading-[16px] {% if on_sale %}text-[#FF0000]{% endif %}"
+        >{{ primary_variant.price | money }}</span>
+      {% endif %}
+    </div>
+  </div>
+
+</product-card>
+
+{% javascript %}
+  if (!window.__swatchDelegationReady) {
+    window.__swatchDelegationReady = true;
+    document.addEventListener('click', (e) => {
+      const swatch = e.target.closest('[data-swatch]');
+      if (!swatch) return;
+      const card = swatch.closest('product-card');
+      if (!card) return;
+
+      const primaryImg = card.querySelector('[data-primary-image]');
+      const secondaryImg = card.querySelector('[data-secondary-image]');
+      const primarySrc = swatch.dataset.primaryImage;
+      const secondarySrc = swatch.dataset.secondaryImage;
+
+      if (primarySrc && primaryImg) primaryImg.src = primarySrc;
+      if (secondarySrc && secondarySrc !== 'null' && secondaryImg) secondaryImg.src = secondarySrc;
+
+      const onSale = swatch.dataset.onSale === 'true';
+      const currentPrice = card.querySelector('[data-current-price]');
+      const comparePrice = card.querySelector('[data-compare-price]');
+      const saleBadge = card.querySelector('[data-sale-badge]');
+
+      if (currentPrice) {
+        currentPrice.textContent = swatch.dataset.price;
+        currentPrice.classList.toggle('text-[#FF0000]', onSale);
+        currentPrice.classList.toggle('text-[#111111]', !onSale);
+      }
+      if (comparePrice) {
+        comparePrice.textContent = swatch.dataset.compareAtPrice;
+        comparePrice.classList.toggle('hidden', !onSale);
+      }
+      if (saleBadge) saleBadge.classList.toggle('hidden', !onSale);
+
+      const variantUrl = swatch.dataset.variantUrl;
+      if (variantUrl) {
+        card.querySelectorAll('[data-product-link]').forEach((link) => {
+          link.href = variantUrl;
+        });
+      }
+
+      card.querySelectorAll('[data-swatch]').forEach((s) => s.removeAttribute('data-active'));
+      swatch.setAttribute('data-active', '');
+    });
+  }
+{% endjavascript %}
